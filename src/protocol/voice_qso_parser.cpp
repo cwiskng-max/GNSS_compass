@@ -534,35 +534,20 @@ bool VoiceQsoParser::parseGrid(const std::string &input, std::string &outGrid) {
     }
 
     size_t len = assembled.size();
-    if (len != 4 && len != 6 && len != 8) {
+    if (len < 4 || len > MAX_MAIDENHEAD_LEN || (len % 2 != 0)) {
         return false;
     }
 
-    // Validate Maidenhead field characters (A-R)
-    if (assembled[0] < 'A' || assembled[0] > 'R' ||
-        assembled[1] < 'A' || assembled[1] > 'R') {
-        return false;
-    }
-
-    // Validate square digits (0-9)
-    if (!isdigit((unsigned char)assembled[2]) ||
-        !isdigit((unsigned char)assembled[3])) {
-        return false;
-    }
-
-    // Validate subsquare letters (A-X)
-    if (len >= 6) {
-        if (assembled[4] < 'A' || assembled[4] > 'X' ||
-            assembled[5] < 'A' || assembled[5] > 'X') {
-            return false;
-        }
-    }
-
-    // Validate extended square digits (0-9)
-    if (len == 8) {
-        if (!isdigit((unsigned char)assembled[6]) ||
-            !isdigit((unsigned char)assembled[7])) {
-            return false;
+    // Validate Maidenhead pairs: A-R (pair 0), 0-9 (odd pairs), A-X (even pairs >= 2)
+    for (size_t p = 0; p < len / 2; ++p) {
+        unsigned char c0 = static_cast<unsigned char>(assembled[p * 2]);
+        unsigned char c1 = static_cast<unsigned char>(assembled[p * 2 + 1]);
+        if (p == 0) {
+            if (c0 < 'A' || c0 > 'R' || c1 < 'A' || c1 > 'R') return false;
+        } else if (p % 2 == 1) {
+            if (!isdigit(c0) || !isdigit(c1)) return false;
+        } else {
+            if (c0 < 'A' || c0 > 'X' || c1 < 'A' || c1 > 'X') return false;
         }
     }
 
@@ -572,19 +557,22 @@ bool VoiceQsoParser::parseGrid(const std::string &input, std::string &outGrid) {
         return false;
     }
 
-    // Format standard casing: Field uppercase, Square digits, Subsquare lowercase, Extended digits
+    // Format standard casing: Field uppercase, Square/Extended digits, Subsquare/Sub-subsquare lowercase
     std::string formatted;
-    formatted.push_back(std::toupper((unsigned char)assembled[0]));
-    formatted.push_back(std::toupper((unsigned char)assembled[1]));
-    formatted.push_back(assembled[2]);
-    formatted.push_back(assembled[3]);
-    if (len >= 6) {
-        formatted.push_back(std::tolower((unsigned char)assembled[4]));
-        formatted.push_back(std::tolower((unsigned char)assembled[5]));
-    }
-    if (len == 8) {
-        formatted.push_back(assembled[6]);
-        formatted.push_back(assembled[7]);
+    formatted.reserve(len);
+    for (size_t p = 0; p < len / 2; ++p) {
+        unsigned char c0 = static_cast<unsigned char>(assembled[p * 2]);
+        unsigned char c1 = static_cast<unsigned char>(assembled[p * 2 + 1]);
+        if (p == 0) {
+            formatted.push_back(static_cast<char>(std::toupper(c0)));
+            formatted.push_back(static_cast<char>(std::toupper(c1)));
+        } else if (p % 2 == 1) {
+            formatted.push_back(static_cast<char>(c0));
+            formatted.push_back(static_cast<char>(c1));
+        } else {
+            formatted.push_back(static_cast<char>(std::tolower(c0)));
+            formatted.push_back(static_cast<char>(std::tolower(c1)));
+        }
     }
 
     outGrid = formatted;

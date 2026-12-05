@@ -6,7 +6,8 @@ Ready-to-paste `target add` command lists for pre-loading target presets over US
 
 1. Connect to the compass serial CLI at `115200` baud (or over BLE UART).
 2. Copy one or more of the code blocks below and paste them into your terminal.
-   * **Duplicates are safe:** `target add` updates an existing 6-character grid in place rather than creating duplicates (case-insensitive).
+   * **Grid Precision:** Supports 6-, 8-, 10-, or 12-character even Maidenhead grids (e.g., `CM97bl` or `CM97bl59ln`). The display shows the first 6 characters, bearings use all stored digits, distance follows ARRL's 6-character contest rules, and Row 2 label matching is exact (`CM87wj26` != `CM87wj`).
+   * **Duplicates are safe:** `target add` updates an existing exact grid in place rather than creating duplicates (case-insensitive).
    * **Labels:** Up to 16 characters are stored per label; spaces are allowed.
    * **Capacity:** Default capacity is `100` presets (configurable from `10` to `500` via `target max <N>`).
 3. Run `target list` to verify your loaded presets. See [SERIAL.md](SERIAL.md#pre-trip-batch-preloading) for shell batch-upload instructions.
@@ -15,18 +16,18 @@ Ready-to-paste `target add` command lists for pre-loading target presets over US
 
 ## California & Southwest Microwave Sites / Beacons
 
-Sorted north to south within each list. `DM04ms` (Frazier) is included in **Beacons** as well as both **Frazier and North** and **Frazier and South** so each regional block is self-contained (duplicates are merged automatically).
+Sorted north to south within each list. Frazier is included in **Beacons** (`DM04ms36pa`) as well as both **Frazier and North** and **Frazier and South** (`DM04ms`, where duplicates are merged automatically) so each regional block is self-contained.
 
 ### 10 GHz Beacons
 
 ```text
 target add CM88wj Vaca .325
-target add CM97bl Allison 10369.0
+target add CM97bl59jw Allison 10369.0
 target add CM97ae Leeson 10367.997
-target add DM04ms Frazier .310
+target add DM04ms36pa Frazier .310
 target add DM14hf Heaps .330
-target add DM03tr Palos Verdes.300
-target add DM33rn White Tank .370
+target add DM03tr39nv Palos Verdes.300
+target add DM33rn26tl White Tank .370
 target add DM12jv San Diego .360
 ```
 

@@ -41,7 +41,7 @@ The 480×480 circular display organizes station telemetry into functional rows a
 | **Row 3** | **Live Heading & Target Azimuth** | `142.6  142.8` | **Left:** Real-time antenna heading ($0.0^\circ$–$359.9^\circ$, color-coded by RTK state).<br>**Right:** Great-circle azimuth from your position to the target grid. |
 | **Cal Pill** | **Calibration Offset Pill** | `OFF` / `+4.2°` | Centered pill between Row 3 and Row 4. Shows active heading offset (`OFF` in gray when `0.0°`, or offset in cyan). **Tap** to open the Calibration Modal. |
 | **Row 4** | **UTC Clock** | `19:45 Z` | Universal Coordinated Time derived from GNSS (`--:--Z` before fix). |
-| **Row 5** | **Reverse Bearing & Distance** *(Normal Mode)* / **Rover Card** *(Rover Mode)* | `322.8  3892 k` or `TRANSIT    6.4 k` | **Normal Mode:** Reverse bearing from target back to you and geodesic distance in km.<br>**Rover Mode:** 4-state 16 km qualification card (`TRANSIT`, `QUALIFIED`, `REVISIT`, `NO GPS`). |
+| **Row 5** | **Reverse Bearing & Distance** *(Normal Mode)* / **Rover Card** *(Rover Mode)* | `322.8  3892 k` or `TRANSIT    6.4 k` | **Normal Mode:** Reverse bearing from target back to you and contest distance in km (calculated from 6-character grid centers under ARRL rules).<br>**Rover Mode:** 4-state 16 km qualification card (`TRANSIT`, `QUALIFIED`, `REVISIT`, `NO GPS`). |
 | **Footer** | **Version Footer** | `v1.0` | Firmware version identifier from the build (e.g., `v1.0`). **Tap** to run the 9-step on-device visual self-test. |
 
 ---
@@ -67,7 +67,7 @@ Row 3 (left) dynamically color-codes the carrier-phase RTK solution quality:
    * **Positions 3 & 4 (Square):** `0`–`9`
    * **Positions 5 & 6 (Subsquare):** `A`–`Z`
 3. **Auto-Lock Timeout:** After **5 seconds** of inactivity, edit mode locks and the yellow caret disappears to prevent accidental changes.
-4. **Target Label Subtitle:** When not editing and not in Rover Mode, any matching saved preset label (or built-in regional summit name such as `DIABLO` or `UMUNHUM`) is displayed in cyan beneath Row 2.
+4. **Target Label Subtitle:** When not editing and not in Rover Mode, any exact-matching saved preset label (or built-in 6-character regional summit name such as `DIABLO` or `UMUNHUM`) is displayed in cyan beneath Row 2. If you load an 8-, 10-, or 12-character target via CLI or Target Presets, Row 2 continues to show the first 6 characters while bearing math uses all digits; if that target has no saved label, the full grid appears beneath Row 2 in dim gray (e.g., `CM87wj26ab`) to indicate extended precision is active. Dialing a character with the rotary bezel resets the active target to that 6-character grid.
 
 ### 4.2 Target Grid Presets Modal (`TargetListModal`)
 For rapid switching between pre-loaded contest summits or previously dialed grids (up to `100` presets by default, configurable `10–500` via CLI):
@@ -86,13 +86,14 @@ For rapid switching between pre-loaded contest summits or previously dialed grid
 Before heading out for a contest, rover run, or SOTA/POTA activation, it is much faster to pre-load your expected target grids (hilltop stations, rovers, beacons, and landmarks) from a computer over USB-C (or smartphone over BLE) than to dial each 6-character grid on the rotary bezel in the field:
 1. **Connect via USB-C** at `115200` baud (or connect over BLE UART).
 2. *(Optional)* **Reset or Resize the List:** Run `target clear` to wipe old trip entries, and `target max <N>` if you need more or fewer than the default `100` slots (`10`–`500`).
-3. **Add Your Targets:** Send `target add <GRID> [LABEL]` for each 6-character grid (labels can include spaces and are up to `16` characters; omit the label to auto-fill built-in regional summit names):
+3. **Add Your Targets:** Send `target add <GRID> [LABEL]` for each 6-, 8-, 10-, or 12-character even grid (labels can include spaces and are up to `16` characters; omit the label to auto-fill built-in 6-character regional summit names):
    ```text
    target add CM87vu Mt Diablo
+   target add CM97bl59ln Allison Beacon
    target add CM97be
    target add CM88qk K6MG/R Stop 1
    ```
-   You can paste a whole block of `target add` lines into your serial terminal at once, or re-run `target add` on an existing grid to update its label without creating a duplicate.
+   You can paste a whole block of `target add` lines into your serial terminal at once, or re-run `target add` on an existing exact grid to update its label without creating a duplicate. *(The screen still shows 6 characters, while target bearings use all stored digits and distance follows ARRL's 6-character contest rules.)*
 4. **Verify & Power Off:** Run `target list` to confirm all entries are stored. Presets are saved immediately to ESP32 non-volatile storage (NVS) and persist across reboots and power loss.
 
 *(For full CLI syntax and batch-loading tips over USB-C / BLE UART, see [SERIAL.md](SERIAL.md#311-remote-target-setting-target-grid).)*

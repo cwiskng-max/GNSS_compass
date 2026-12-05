@@ -572,19 +572,21 @@ During microwave and VHF/UHF contesting, operators frequently coordinate skeds w
 target <grid>
 ```
 
-* **Grid Formats:** Accepts 4-, 6-, or 8-character Maidenhead grid squares (e.g., `CM88`, `CM88qk`, `CM88qk24`).
-* **Automatic Normalization:** Case-insensitive; lower-case input is automatically normalized to standard Maidenhead casing (e.g. `cm88qk` $\rightarrow$ `CM88qk`).
+* **Grid Formats:** Accepts 4-, 6-, 8-, 10-, or 12-character even Maidenhead grid squares (e.g., `CM88`, `CM88qk`, `CM88qk24`, `CM97bl59ln`).
+* **Automatic Normalization:** Case-insensitive; input is normalized to standard Maidenhead casing (e.g. `cm97bl59ln` $\rightarrow$ `CM97bl59ln`).
+* **Display vs. Bearing & Distance:** Row 2 on the display shows the first 6 characters (`CM97bl`). Target bearing calculations use the center of all provided digits (`10`- or `12`-character targets give sub-degree precision on short microwave paths), while displayed distance follows ARRL's 6-character contest rules.
+* **Exact Label Matching & Extended-Grid Indicator:** Preset names display in cyan beneath Row 2 only when the active target matches a saved preset's full grid string exactly (e.g., `CM87wj26` will not match a preset saved under `CM87wj`). When an 8-, 10-, or 12-character target has no matching preset name, Row 2 displays the full grid (e.g., `CM97bl59ln`) in dim gray beneath the 6-character grid so you can confirm all active digits.
 * **NATO Phonetics:** The built-in phonetic lexer parses spoken NATO phonetic alphabet words for noise-immune voice entry.
-  * Plain text: `target CM88qk`
+  * Plain text: `target CM88qk` or `target CM97bl59ln`
   * Spoken phonetics: `target charlie mike 88 quebec kilo` $\rightarrow$ `CM88qk`
   * 4-character grid: `target delta echo 09` $\rightarrow$ `DE09`
   * Segmented input: Handles spaces between characters naturally (e.g. `target c m 8 8 q k` $\rightarrow$ `CM88qk`).
 
 #### Immediate Display & Geodesy Update
 Upon receiving a valid target grid:
-1. **Row 2 Update:** Row 2 of the 2.1" round display updates immediately to the new target locator.
-2. **Needle Retargeting:** The dual-antenna compass needle immediately swings toward the new target station azimuth.
-3. **Geodesy Recalculation:** Geodesic path reverse bearing and distance (**Row 5**) update immediately in real time (and Row 6 ARRL contest distance if `ENABLE_ARRL_DIST` is enabled at compile time).
+1. **Row 2 Update:** Row 2 of the 2.1" round display updates immediately to the first 6 characters of the new target locator (plus any exact-matching preset label beneath Row 2).
+2. **Needle Retargeting:** The dual-antenna compass needle immediately swings toward the new target station azimuth (calculated using all provided digits).
+3. **Geodesy Recalculation:** Geodesic path reverse bearing and ARRL contest distance (**Row 5**) update immediately in real time (and Row 6 ARRL contest distance if `ENABLE_ARRL_DIST` is enabled at compile time).
 
 #### Terminal Output Examples
 ```text
@@ -610,9 +612,9 @@ Pre-load contest summit rosters before heading into the field or manage presets 
 | Subcommand | Description |
 | :--- | :--- |
 | **`target <INDEX>`** / **`target select <INDEX>`** | Select a saved preset by 1-based CLI list index (static order added; supports spoken numbers like `target select two`), increment its use count, and set it as the active target grid. |
-| **`target add <GRID> [LABEL...]`** | Add or update a 6-char target preset (spaces allowed in label, max 16 chars, truncated if longer; auto-fills regional summit name if omitted). |
+| **`target add <GRID> [LABEL...]`** | Add or update a 6-, 8-, 10-, or 12-char target preset (spaces allowed in label, max 16 chars, truncated if longer; auto-fills regional summit name if omitted for an exact 6-char match). |
 | **`target save [LABEL...]`** | Save the current active target grid into presets (optional label, spaces allowed). |
-| **`target del <INDEX\|GRID>`** | Remove a preset by 1-based CLI list index or 6-char grid. |
+| **`target del <INDEX\|GRID>`** | Remove a preset by 1-based CLI list index or exact grid string. |
 | **`target list`** *(or `show` / `history`)* | Print all saved presets in static order added with index, grid, label, use count, and capacity. *(The touchscreen modal sorts by most used.)* |
 | **`target max [N]`** | Show or set max preset capacity (`10`–`500`, default `100`). |
 | **`target zero`** | Reset all preset use counts and recency timestamps to `0` while keeping the saved list intact (restarts "most used" sorting). |
@@ -639,17 +641,18 @@ Pre-load contest summit rosters before heading into the field or manage presets 
 #### Pre-Trip Batch Preloading
 Preloading a target roster before leaving home or camp saves time on the hilltop and avoids dialing 6-character grids in gloves or bright sunlight. Ready-to-paste regional and beacon lists are available in **[TARGETS.md](TARGETS.md)**.
 
-1. **Prepare a plain-text command list** (e.g. `targets.txt`) with one command per line:
+1. **Prepare a plain-text command list** (e.g. `targets.txt`) with one command per line, using 6-, 8-, 10-, or 12-character even grids:
    ```text
    target clear
    target add CM87vu Mt Diablo
+   target add CM97bl59ln Allison Beacon
    target add CM97be
    target add CM88qk K6MG/R Stop 1
    target add DM04aa Frazier Mtn
    target list
    ```
-   * **Labels:** Optional, up to `16` characters (spaces allowed; longer labels are truncated). If omitted, built-in regional summit names are filled in automatically when matched.
-   * **Duplicates & Capacity:** Running `target add` on an already-saved 6-char grid updates its label in place rather than creating a duplicate. If the list reaches `target max` (`100` by default, configurable `10`–`500`), adding a new grid evicts the least-used / oldest entry.
+   * **Labels:** Optional, up to `16` characters (spaces allowed; longer labels are truncated). If omitted, built-in regional summit names are filled in automatically on exact 6-character matches.
+   * **Duplicates & Capacity:** Running `target add` on an already-saved exact grid updates its label in place rather than creating a duplicate (`CM87wj26` and `CM87wj` are stored separately, and Row 2 only displays a label on an exact grid match). If the list reaches `target max` (`100` by default, configurable `10`–`500`), adding a new grid evicts the least-used / oldest entry.
 2. **Send over USB-C (or paste into a BLE terminal):**
    * **Terminal paste:** Connect with `tio`, `picocom`, PuTTY, or Arduino Serial Monitor at `115200` baud and paste the block of `target add` commands.
    * **Line-by-line from Linux/macOS shell:** Send lines with a brief pause (`0.05`–`0.1 s`) between lines so NVS writes complete cleanly without overrunning the serial buffer:
@@ -673,8 +676,8 @@ Standard smartphone speech-to-text keyboards (Google Gboard, Apple Dictation) tr
 
 When a contact is logged, the compass automatically snapshots all situational context directly from live GNSS receiver navigation:
 1. **GPS UTC Timestamp:** GPS satellite epoch time (hours and minutes UTC).
-2. **My Grid Locator:** Live 6/8-character Maidenhead grid derived from dual-antenna RTK coordinates.
-3. **His Grid Locator:** Current target grid dialed in on the compass display.
+2. **My Grid Locator:** Live 10-character Maidenhead grid derived from GNSS coordinates when a position fix is active (or your configured grid fallback).
+3. **His Grid Locator:** Active target grid (6–12 characters, preserving full preloaded or CLI precision).
 4. **Geodesic Path Distance:** Exact distance in kilometers calculated via WGS84 ellipsoidal geodesy.
 5. **Geodesic True Bearing:** True azimuth to target in degrees.
 
@@ -820,7 +823,7 @@ If the operator sends or speaks `log` with no arguments, the CLI prompts for the
 Streams the contest log in standard formats over serial for easy saving to disk or clipboard:
 
 * **ARRL Cabrillo 3.0 (`log export cabrillo` or `cab`):**
-  Emits official ARRL 10 GHz and Up / VHF contest exchange records:
+  Emits official ARRL 10 GHz and Up / VHF contest exchange records (truncating both grids to 6 characters to match ARRL contest rules):
   ```text
   > log export cabrillo
   START-OF-LOG: 3.0
@@ -833,7 +836,7 @@ Streams the contest log in standard formats over serial for easy saving to disk 
   END-OF-LOG:
   ```
 * **Standard ADIF (`log export adif` or `adi`):**
-  Emits standard amateur radio data interchange records with `<CALL>`, `<QSO_DATE>`, `<TIME_ON>`, `<BAND>`, optional `<FREQ>` (included only when an explicit frequency was logged, i.e., `freq_khz > 0`), `<MODE>`, `<MY_GRIDSQUARE>`, `<GRIDSQUARE>`, and `<DISTANCE>` for direct import into N1MM, Log4OM, MacLoggerDX, or LoTW:
+  Emits standard ADIF 3.1.4 records with `<CALL>`, `<QSO_DATE>`, `<TIME_ON>`, `<BAND>`, optional `<FREQ>` (included only when an explicit frequency was logged, i.e., `freq_khz > 0`), `<MODE>`, `<MY_GRIDSQUARE>`, `<GRIDSQUARE>`, optional `<MY_GRIDSQUARE_EXT>` / `<GRIDSQUARE_EXT>` (when a grid has 10 or 12 characters, per ADIF 3.1.4's 8-character limit on primary grid fields), and `<DISTANCE>` for direct import into N1MM, Log4OM, MacLoggerDX, or LoTW:
   ```text
   > log export adif
   ADIF Export from GNSS Compass
@@ -846,7 +849,7 @@ Streams the contest log in standard formats over serial for easy saving to disk 
   <CALL:6>W6OP/R <QSO_DATE:8>20261111 <TIME_ON:6>213800 <BAND:3>3cm <FREQ:9>10368.100 <MODE:3>SSB <MY_GRIDSQUARE:6>CM87wa <GRIDSQUARE:6>CM87wb <DISTANCE:4>42.5 <EOR>
   ```
 * **Comma-Separated Values (`log export csv`):**
-  Emits tabular CSV format with column headers for analysis in Excel or Google Sheets (`Frequency_kHz` is `0` for band-only entries):
+  Emits tabular CSV format with column headers and full logged grid precision (up to 12 characters) for analysis in Excel or Google Sheets (`Frequency_kHz` is `0` for band-only entries):
   ```text
   > log export csv
   Timestamp,Date,Time,Callsign,Band,Frequency_kHz,MyGrid,HisGrid,Distance_km,Bearing_deg

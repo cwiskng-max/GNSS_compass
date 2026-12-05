@@ -8,10 +8,10 @@
 
 ## 1. Problem Statement & Motivation
 
-Amateur radio operators in VHF, UHF, and microwave bands exchange 6-character **Maidenhead Grid Locators** (e.g. `CM87wa`) instead of raw geographic coordinates. To aim microwave dishes with $1^\circ$ to $3^\circ$ beamwidths, the station compass must convert discrete grid strings into precise forward azimuths, reverse bearings, and path distances.
+Amateur radio operators in VHF, UHF, and microwave bands commonly exchange 6-character **Maidenhead Grid Locators** (e.g. `CM87wa`), while narrow-beam microwave paths ($1^\circ$ to $3^\circ$ dish beamwidths at short range) benefit from 8-, 10-, or 12-character locators. The station compass converts variable-length even grid strings (`4`–`12` characters) into exact geometric center coordinates for forward azimuths and reverse bearings.
 
 Furthermore, contest scoring under the **ARRL 10 GHz and Up Contest** rules dictates:
-1. Distance is computed between the exact geometric centers of the exchange grids using a spherical Earth model with mean radius $R = 6371.0\text{ km}$.
+1. Distance is computed between the exact geometric centers of the **6-character** exchange subsquares using a spherical Earth model with mean radius $R = 6371.0\text{ km}$ (even when higher-precision 8–12 character grids are stored for bearing calculations; a future user config option may allow full-grid distance).
 2. If two stations contact each other within the exact same 6-character subsquare (e.g. both in `CM87wa`), the scored distance is legally clamped to a **1.0 km minimum credit floor** rather than $0.0\text{ km}$.
 
 ---
@@ -28,26 +28,14 @@ The Maidenhead Locator System partitions the globe into hierarchically nested re
 +-------------------+-------------------+-------------------+
 ```
 
-### Subsquare Center Point Calculation
-To eliminate directional bias when pointing antennas toward another station, `calcLatLon` calculates the coordinates of the **exact geometric center** of the $5.0' \times 2.5'$ subsquare:
+### Subsquare & Extended Grid Center Point Calculation
+`gridToGeoPoint` (`src/geo/maidenhead.cpp`) progressively decodes even-length grids from 4 to 12 characters—Field (`A–R`, $20^\circ \times 10^\circ$), Square (`0–9`, $2^\circ \times 1^\circ$), Subsquare (`a–x`, $5' \times 2.5'$), Extended Square (`0–9`, $30'' \times 15''$), Sub-subsquare (`a–x`, $1.25'' \times 0.625''$), and 12-char (`0–9`, $0.125'' \times 0.0625''$)—and adds half of the finest decoded cell size (`dlon * 0.5`, `dlat * 0.5`) to land on the exact geometric center of whatever precision was supplied:
 
 $$\text{Lon}_{\text{center}} = -180^\circ + (c_0 - \text{'A'}) \cdot 20^\circ + (c_2 - \text{'0'}) \cdot 2^\circ + (c_4 - \text{'A'} + 0.5) \cdot \frac{5.0^\circ}{60}$$
 
 $$\text{Lat}_{\text{center}} = -90^\circ + (c_1 - \text{'A'}) \cdot 10^\circ + (c_3 - \text{'0'}) \cdot 1^\circ + (c_5 - \text{'A'} + 0.5) \cdot \frac{2.5^\circ}{60}$$
 
-```cpp
-void calcLatLon(const char *grid, double *lat, double *lon) {
-  char f1 = toupper(grid[0]) - 'A';
-  char f2 = toupper(grid[1]) - 'A';
-  char s1 = grid[2] - '0';
-  char s2 = grid[3] - '0';
-  char ss1 = toupper(grid[4]) - 'A';
-  char ss2 = toupper(grid[5]) - 'A';
-
-  *lon = -180.0 + (f1 * 20.0) + (s1 * 2.0) + (ss1 * (5.0 / 60.0)) + (2.5 / 60.0);
-  *lat = -90.0  + (f2 * 10.0) + (s2 * 1.0) + (ss2 * (2.5 / 60.0)) + (1.25 / 60.0);
-}
-```
+*(For 8-, 10-, and 12-character grids, each additional pair subdivides `dlon`/`dlat` by $10$ or $24$ before adding the final `0.5` cell offset.)*
 
 * **Origin Verification (`JJ00AA`):** Center coordinates evaluate to $+0.041667^\circ\text{ Lon}$, $+0.020833^\circ\text{ Lat}$ (just North-East of the Equator/Prime Meridian intersection).
 
@@ -66,32 +54,7 @@ $$\text{Bearing}_{\text{tgt}} = (\text{toDeg}(\theta) + 360.0) \pmod{360.0}$$
 $$\theta_{\text{rev}} = \operatorname{atan2}\Big(-\sin(\Delta\lambda)\cos(\phi_1), \; \cos(\phi_2)\sin(\phi_1) - \sin(\phi_2)\cos(\phi_1)\cos(\Delta\lambda)\Big)$$
 
 ### ARRL Contest Distance with 1.0 km Minimum Clamp
-For points on a sphere of radius $R = 6371.0\text{ km}$:
-
-```cpp
-double calculateARRLDistance(const char *grid1, const char *grid2) {
-  // ARRL 10 GHz Contest Rule: Same subsquare evaluates to exactly 1.0 km
-  if (strncasecmp(grid1, grid2, 6) == 0) {
-    return 1.0;
-  }
-
-  double lat1, lon1, lat2, lon2;
-  calcLatLon(grid1, &lat1, &lon1);
-  calcLatLon(grid2, &lat2, &lon2);
-
-  double phi1 = toRad(lat1);
-  double phi2 = toRad(lat2);
-  double delta_lambda = toRad(lon2 - lon1);
-
-  // Spherical Law of Cosines
-  double cos_d = sin(phi1) * sin(phi2) + cos(phi1) * cos(phi2) * cos(delta_lambda);
-  if (cos_d > 1.0) cos_d = 1.0;
-  if (cos_d < -1.0) cos_d = -1.0;
-
-  double dist = 6371.0 * acos(cos_d);
-  return (dist < 1.0) ? 1.0 : dist;
-}
-```
+For points on a sphere of radius $R = 6371.0\text{ km}$, `calculateArrlContestDistance` (`src/geo/geo_math.cpp`) checks whether the first 6 characters match (returning `1.0` km) and otherwise truncates both inputs to 6 characters before calling `gridToGeoPoint` so ARRL contest distance remains strictly 6-character subsquare center-to-center.
 
 ---
 

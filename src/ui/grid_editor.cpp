@@ -14,8 +14,8 @@ GridEditor::GridEditor()
 
 void GridEditor::setGrid(const char *grid) {
     if (!grid) return;
-    std::strncpy(targetGrid_, grid, 6);
-    targetGrid_[6] = '\0';
+    std::strncpy(targetGrid_, grid, sizeof(targetGrid_) - 1);
+    targetGrid_[sizeof(targetGrid_) - 1] = '\0';
 }
 
 char GridEditor::getCharAt(int col) const {
@@ -39,10 +39,18 @@ void GridEditor::recordActivity(unsigned long nowMs) {
 }
 
 void GridEditor::rollChar(int delta, unsigned long nowMs) {
+    // Rotary editing sets a 6-character grid; drop any hidden extended digits
+    if (std::strlen(targetGrid_) > 6) {
+        targetGrid_[6] = '\0';
+    }
+    char &ch = targetGrid_[cursorColumn_];
+    if (ch >= 'a' && ch <= 'z') {
+        ch = static_cast<char>(ch - 'a' + 'A');
+    }
     if (delta > 0) {
-        INCG(targetGrid_[cursorColumn_]);
+        INCG(ch);
     } else if (delta < 0) {
-        DECG(targetGrid_[cursorColumn_]);
+        DECG(ch);
     }
     isEditing_ = true;
     recordActivity(nowMs);

@@ -3,23 +3,24 @@
 #include <cstdint>
 #include <cstring>
 #include <cmath>
+#include "../config.h"
 #include "../types.h"
 
 /**
  * @brief Represents a persistent contest QSO entry.
  *
- * Stored in ESP32-S3 NVS flash as a packed 54-byte record.
+ * Stored in ESP32-S3 NVS flash as a packed 62-byte record.
  */
 #pragma pack(push, 1)
 struct QsoEntry {
-    uint32_t timestamp;        // GPS UTC epoch timestamp (seconds)
-    char     callsign[12];     // Target callsign (e.g. "K6MG/R\0")
-    char     band[8];          // Band identifier (e.g. "10 GHz\0")
-    uint32_t freq_khz;         // Frequency in kHz (e.g. 10368100), 0 if band-only
-    char     my_grid[9];       // Operator Maidenhead grid at QSO time (e.g. "CM87wa\0")
-    char     his_grid[9];      // Target Maidenhead grid at QSO time (e.g. "CM88qk\0")
-    float    distance_km;      // Geodesic path distance in km
-    float    bearing_deg;      // Geodesic true bearing in degrees
+    uint32_t timestamp;                   // GPS UTC epoch timestamp (seconds)
+    char     callsign[12];                // Target callsign (e.g. "K6MG/R\0")
+    char     band[8];                     // Band identifier (e.g. "10 GHz\0")
+    uint32_t freq_khz;                    // Frequency in kHz (e.g. 10368100), 0 if band-only
+    char     my_grid[MAX_TARGET_GRID_LEN];// Operator Maidenhead grid at QSO time (up to 12 chars)
+    char     his_grid[MAX_TARGET_GRID_LEN];// Target Maidenhead grid at QSO time (up to 12 chars)
+    float    distance_km;                 // Geodesic path distance in km
+    float    bearing_deg;                 // Geodesic true bearing in degrees
 
     QsoEntry() {
         std::memset(this, 0, sizeof(*this));

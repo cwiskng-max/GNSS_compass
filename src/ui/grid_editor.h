@@ -39,7 +39,7 @@ public:
     bool checkTimeout(unsigned long nowMs, unsigned long timeoutMs = EDIT_TIMEOUT_MS);
 
 private:
-    char targetGrid_[7];
+    char targetGrid_[MAX_TARGET_GRID_LEN];
     int cursorColumn_;
     bool isEditing_;
     unsigned long lastActivity_;

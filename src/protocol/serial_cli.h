@@ -47,7 +47,8 @@ struct CliNavContext {
     double originLon = 0.0;
     char originGrid[9] = {0};
     char currentGrid[9] = {0};
-    char targetGrid[9] = {0};
+    char currentLogGrid[MAX_TARGET_GRID_LEN] = {0};
+    char targetGrid[MAX_TARGET_GRID_LEN] = {0};
     RoverState roverState = RoverState::InTransitUnder16k;
     double lastValidDisplacementKm = 0.0;
     bool isGpsFresh = false;

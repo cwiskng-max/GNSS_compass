@@ -87,6 +87,8 @@ public:
     static void formatCalibrationPillText(float offset, bool isCalibrated, char *outBuf, size_t bufSize);
     static void formatSelfTestFailure(const int *failedTests, int count, char *outBuf, size_t bufSize);
     static void formatTargetLabel(const char *label, bool isEditing, bool isRoverMode, char *outBuf, size_t bufSize);
+    static void formatTargetSubtitle(const char *grid, const char *label, bool isEditing, bool isRoverMode,
+                                     char *outBuf, size_t bufSize, bool *outIsAutoGrid = nullptr);
 
 private:
     CalModal calModal_;

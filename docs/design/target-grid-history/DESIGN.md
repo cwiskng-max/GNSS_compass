@@ -58,22 +58,24 @@ The target list is stored in NVS using the same indexed-key architecture as `Rov
 #### Capacity & Struct Footprint
 * **Configurable Max Size:** Like Rover History (`DEFAULT_MAX_ROVER_STOPS = 100`, `10–500`), Target Presets supports a configurable capacity `maxTargets_` (**default `100`**, clamped **`10–500`**) persisted under `"target_cfg"` (`"max_targets"`), adjustable via `target max <n>`.
 * **Indexed NVS Keys:** Storing entries as indexed keys (`t0`, `t1`, ...) with `count` avoids the ~4 KB ESP-IDF single-blob limit, scaling cleanly up to 500 presets with automatic orphan cleanup if capacity is reduced.
-* **Struct Footprint (`TargetPreset`):** Each preset contains a 6-character Maidenhead locator, an optional 16-character human-readable label (spaces allowed, e.g. `"Mt Diablo"`, `"Loma Prieta"`), a usage counter for frequency-first sorting, and a timestamp:
+* **Struct Footprint (`TargetPreset`):** Each preset stores a variable-length Maidenhead locator (`6`–`12` even chars, e.g. `CM87vu` or `CM97bl59ln`), an optional 16-character human-readable label (spaces allowed, e.g. `"Mt Diablo"`, `"Loma Prieta"`), a usage counter for frequency-first sorting, and a timestamp:
   ```cpp
   #define DEFAULT_MAX_TARGET_PRESETS 100
   #define MIN_TARGET_PRESETS         10
   #define ABS_MAX_TARGET_PRESETS     500
+  #define MAX_TARGET_GRID_LEN        13
   #define MAX_TARGET_LABEL_LEN       17
 
   #pragma pack(push, 1)
   struct TargetPreset {
-    char     grid[7];                      // "CM87vu" (6 chars + null)
+    char     grid[MAX_TARGET_GRID_LEN];    // "CM87vu" .. "CM97bl59ln00" (6-12 even chars + null)
     char     label[MAX_TARGET_LABEL_LEN];  // "Mt Diablo" (up to 16 chars + null, spaces allowed)
     uint16_t useCount;                     // Incremented on [ LOAD / SELECT ] for frequency sorting
     uint32_t lastUsedTime;                 // Unix timestamp or sequence counter (tie-breaker)
   };
   #pragma pack(pop)
   ```
+* **Legacy NVS Migration (`getRawSlot`):** `TargetPresetManager::loadFromNvs()` reads each slot via `NvsListStore::getRawSlot()`. If an entry matches the older `LegacyTargetPreset` (`char grid[7]`) size, it is promoted into the new `TargetPreset` layout and `"target_log"` is re-saved once in place without clearing other NVS namespaces (`compass`, `rover_*`, `qso_*`).
 * **Sorting (MVP):** Presets are sorted by **usage frequency (`useCount` descending)**, with `lastUsedTime` descending as a tie-breaker so the most frequently worked summits always appear at the top.
 
 ### Flash Wear Mitigation & Write Gating
@@ -133,7 +135,8 @@ On a 480x480 circular panel, the modal card is centered with an inset width of 3
 ### Main Screen Integration: Row 2 Target Label Subtitle
 On the main compass screen (`UiMode::Normal`), `DisplayUi::renderTargetGrid()` currently leaves the caret row directly beneath the 6-character target grid (`REMSTARTY + CHAR_H(REMSIZE)`) blank whenever `isEditing == false`:
 
-* **Bearing Mode (`OperationalMode::Bearing`, `isEditing == false`):** If the active target grid matches a saved preset with a non-empty `label` (or regional summit lookup), render the label centered/left-aligned in that empty caret-row space beneath Row 2.
+* **Bearing Mode (`OperationalMode::Bearing`, `isEditing == false`):** If the active target grid matches a saved preset **exactly** (all stored digits must match—e.g. `CM87wj26 != CM87wj`) with a non-empty `label` (or exact 6-character regional summit lookup), render the label centered beneath Row 2 in `CYAN`. If no label matches and the active target grid has more than 6 characters (`strlen(grid) > 6`), render the full grid string (e.g. `CM87wj26ab`) centered in `DIM_GRAY_TEXT` so the operator can see that extended precision is active without mistaking it for a saved name.
+* **6-Character Display Cap & Bearing Precision:** Both Row 2 and `TargetListModal::formatPresetRow()` display the first 6 characters (`%.6s`) to preserve the 480×480 layout, while `gridToGeoPoint()` uses all stored digits (`6`–`12`) for aiming bearings. Rotating the bezel in `GridEditor` truncates any hidden extended digits back to the dialed 6-character grid. Distance continues to use 6-character ARRL contest rules (`calculateArrlContestDistance`), with a future config option planned to let users toggle full-grid distance.
 * **Target Editing (`isEditing == true`):** Immediately clear the label area so the `^` under-caret and character selection occupy the full space as before.
 * **Touch Hit Zones Unchanged:** All Row 2 touch hitboxes ("hot pixels" for tapping characters to enter edit mode or long-pressing Row 2) remain identical.
 * **Rover Mode (`OperationalMode::Rover`):** Keep the Row 2 subtitle area empty/cleared.

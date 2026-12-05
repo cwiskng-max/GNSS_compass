@@ -136,7 +136,7 @@ int SelfTest::runAssertions(int *failedTests, int maxFails) {
     const char *summit = TargetPresetManager::lookupRegionalSummit("cm87VU");
     TargetListModal::formatHeader(3, 100, hdrBuf, sizeof(hdrBuf));
     DisplayUi::formatTargetLabel("MT DIABLO", false, false, lblBuf, sizeof(lblBuf));
-    if (!TargetPresetManager::normalizeGrid("cm87VU", normGrid) ||
+    if (!TargetPresetManager::normalizeGrid("cm87VU", normGrid, sizeof(normGrid)) ||
         std::strcmp(normGrid, "CM87vu") != 0 ||
         TargetPresetManager::clampMaxTargets(2) != MIN_TARGET_PRESETS ||
         TargetPresetManager::clampMaxTargets(999) != ABS_MAX_TARGET_PRESETS ||
@@ -158,7 +158,7 @@ void SelfTest::run(AppController &app) {
     app.setSelfTesting(true);
 
     // 1. Snapshot live operating state
-    char saved_targetGrid[7];
+    char saved_targetGrid[MAX_TARGET_GRID_LEN];
     char saved_myGrid[9];
     std::strncpy(saved_targetGrid, app.getTargetGrid(), sizeof(saved_targetGrid) - 1);
     saved_targetGrid[sizeof(saved_targetGrid) - 1] = '\0';

@@ -117,7 +117,14 @@ void SerialCli::handleLogCommand(const char *arg, unsigned long nowMs) {
         ts = gpsManager_.getEpochTime();
     }
 
+    char liveGrid10[MAX_TARGET_GRID_LEN] = {0};
     const char *myGrid = nctx.currentGrid;
+    if (nctx.currentLogGrid[0] != '\0') {
+        myGrid = nctx.currentLogGrid;
+    } else if (gpsManager_.hasLocation() &&
+               geoPointToGrid(gpsManager_.getLocation(), liveGrid10, 10)) {
+        myGrid = liveGrid10;
+    }
     const char *hisGrid = nctx.targetGrid;
 
     float distKm = 0.0f;
