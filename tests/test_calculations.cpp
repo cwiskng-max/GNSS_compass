@@ -4521,6 +4521,22 @@ void test_qso_export_formatters() {
     ASSERT_TRUE(list10.find("CM97ak23jf") != std::string::npos);
     ASSERT_TRUE(list10.find("CM97bl59ln89") != std::string::npos);
 
+    // Verify exact pipe-column alignment between header, band-only row, and frequency row
+    QsoEntry qNoFreq(1789853890, "AF9S", "10 GHz", 0, "CM97AK23LM", "CM97bl59jw", 12.2f, 51.3f);
+    std::string hdr = QsoLogManager::formatListHeader();
+    size_t hLineStart = hdr.find('\n') + 1;
+    size_t hLineEnd = hdr.find('\r', hLineStart);
+    std::string hCols = hdr.substr(hLineStart, hLineEnd - hLineStart);
+    std::string rNoFreq = QsoLogManager::formatListRow(1, qNoFreq);
+    std::string rWithFreq = QsoLogManager::formatListRow(2, q10);
+    ASSERT_TRUE(hLineStart - 2 == hCols.size()); // "====" border matches header width
+    for (size_t pos = 0; pos < hCols.size(); ++pos) {
+        if (hCols[pos] == '|') {
+            ASSERT_TRUE(rNoFreq[pos] == '|');
+            ASSERT_TRUE(rWithFreq[pos] == '|');
+        }
+    }
+
     PASS();
 }
 
@@ -6577,7 +6593,12 @@ void test_migrated_nvs_stores() {
     QsoLogManager::seedHostRawSlot(0, &legacyQso, sizeof(QsoEntry), 2, 0);
     uint8_t corruptBuf[sizeof(QsoEntry) + 8]; // sizeof(NvsQsoRecord) with bad magic/CRC
     std::memset(corruptBuf, 0xAA, sizeof(corruptBuf));
-    QsoLogManager::seedHostRawSlot(1, corruptBuf, sizeof(corruptBuf), 2, 0);
+    QsoLogManager::seedHostRawSlot(1, corruptBuf, sizeof(corruptBuf), 3, 0);
+    // Older 62-byte NvsQsoRecord (same size as new QsoEntry) with kNvsQsoMagic must NOT misparse as legacy QsoEntry
+    uint8_t oldVersionedBuf[sizeof(QsoEntry)] = {0};
+    uint32_t oldMagic = 0x51534F31u;
+    std::memcpy(oldVersionedBuf, &oldMagic, sizeof(oldMagic));
+    QsoLogManager::seedHostRawSlot(2, oldVersionedBuf, sizeof(oldVersionedBuf), 3, 0);
 
     QsoLogManager qLegacy;
     qLegacy.begin();
@@ -7400,6 +7421,15 @@ void test_variable_length_target_grids_and_migration() {
     cliOut.clear();
     cli.executeCommand("target add charlie mike 97 bravo lima 59 lima november Allison", 1100, CLI_SOURCE_USB);
     ASSERT_TRUE(cliOut.find("Added #2: CM97bl59ln (Allison)") != std::string::npos);
+
+    // target list aligns '-' and '(uses:' columns across 8- and 10-char grids
+    cliOut.clear();
+    cli.executeCommand("target list", 1150, CLI_SOURCE_USB);
+    size_t row1Pos = cliOut.find("  #1:");
+    size_t row2Pos = cliOut.find("  #2:");
+    ASSERT_TRUE(row1Pos != std::string::npos && row2Pos != std::string::npos);
+    ASSERT_TRUE(cliOut.find(" - BEACON26", row1Pos) - row1Pos ==
+                cliOut.find(" - Allison", row2Pos) - row2Pos);
 
     // Exact match rule: CM87wj != CM87wj26, and CM97be12 != CM97be (regional summit)
     app.setTargetGrid("CM87wj", 1200);

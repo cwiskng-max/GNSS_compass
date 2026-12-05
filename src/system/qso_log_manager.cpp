@@ -298,10 +298,15 @@ void QsoLogManager::loadFromNvs() {
         qsos_.push_back(rec.entry);
       }
     } else if (bytesRead == sizeof(QsoEntry)) {
-      // Legacy unversioned record fallback
-      QsoEntry q;
-      std::memcpy(&q, rawBuf, sizeof(QsoEntry));
-      qsos_.push_back(q);
+      // Skip older versioned NvsQsoRecord blobs whose size happens to match sizeof(QsoEntry)
+      uint32_t maybeMagic = 0;
+      std::memcpy(&maybeMagic, rawBuf, sizeof(maybeMagic));
+      if (maybeMagic != kNvsQsoMagic) {
+        // Legacy unversioned record fallback
+        QsoEntry q;
+        std::memcpy(&q, rawBuf, sizeof(QsoEntry));
+        qsos_.push_back(q);
+      }
     }
   }
 }
@@ -581,11 +586,11 @@ std::string QsoLogManager::formatStats() const {
 std::string QsoLogManager::formatListHeader() {
   std::string out;
   out += "====================================================================="
-         "=======================================\r\n";
+         "=================================================\r\n";
   out += " #  | Date & Time UTC     | Callsign     | Band    | Frequency      "
          "| My Grid      | His Grid     | Dist(km) | Bearing\r\n";
   out += "====================================================================="
-         "=======================================\r\n";
+         "=================================================\r\n";
   return out;
 }
 
@@ -598,7 +603,7 @@ std::string QsoLogManager::formatListRow(size_t index1Based,
   if (qso.freq_khz > 0) {
     snprintf(freqStr, sizeof(freqStr), "%10.3f MHz", qso.freq_khz / 1000.0);
   } else {
-    snprintf(freqStr, sizeof(freqStr), "          ---  ");
+    snprintf(freqStr, sizeof(freqStr), "      ---     ");
   }
 
   char line[256];
@@ -612,7 +617,7 @@ std::string QsoLogManager::formatListRow(size_t index1Based,
 
 std::string QsoLogManager::formatListFooter() {
   return "====================================================================="
-         "=======================================\r\n";
+         "=================================================\r\n";
 }
 
 std::string QsoLogManager::formatList() const {

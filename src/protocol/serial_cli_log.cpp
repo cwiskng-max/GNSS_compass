@@ -325,7 +325,7 @@ void SerialCli::servicePendingExport(bool fromUpdate) {
             const TargetPreset *p = targetPresetManager_->getPresetByAddedOrder(pendingExportIndex_);
             if (p) {
                 const char *lbl = (p->label[0] != '\0') ? p->label : "(none)";
-                printFormat("  #%zu: %s - %-16s (uses: %u, slot: t%zu)\r\n",
+                printFormat("  #%zu: %-12s - %-16s (uses: %u, slot: t%zu)\r\n",
                             pendingExportIndex_ + 1, p->grid, lbl,
                             static_cast<unsigned>(p->useCount), pendingExportIndex_);
             }
