@@ -257,8 +257,11 @@ void SerialCli::setCurrentGrid(const char *grid) {
     if (grid) {
         std::strncpy(fallbackNavContext_.currentGrid, grid, sizeof(fallbackNavContext_.currentGrid) - 1);
         fallbackNavContext_.currentGrid[sizeof(fallbackNavContext_.currentGrid) - 1] = '\0';
+        std::strncpy(fallbackNavContext_.currentLogGrid, grid, sizeof(fallbackNavContext_.currentLogGrid) - 1);
+        fallbackNavContext_.currentLogGrid[sizeof(fallbackNavContext_.currentLogGrid) - 1] = '\0';
     } else {
         fallbackNavContext_.currentGrid[0] = '\0';
+        fallbackNavContext_.currentLogGrid[0] = '\0';
     }
 }
 

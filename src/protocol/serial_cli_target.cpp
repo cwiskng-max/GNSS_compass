@@ -14,7 +14,7 @@ void SerialCli::printTargetHelp() {
     println("  target select <INDEX>     - Select saved preset by 1-based index");
     println("  target add <GRID> [LABEL] - Add or update preset (spaces allowed in label)");
     println("  target save [LABEL]       - Save current active target grid as preset");
-    println("  target del <INDEX|GRID>   - Delete preset by 1-based index or 6-char grid");
+    println("  target del <INDEX|GRID>   - Delete preset by 1-based index or grid");
     println("  target list               - List all saved target presets (aliases: show, history)");
     println("  target max [N]            - Show or set max capacity (10-500, default 100)");
     println("  target zero               - Zero all preset use counts (keep list)");
@@ -62,13 +62,13 @@ void SerialCli::handleTargetCommand(const char *arg, unsigned long nowMs) {
         }
         gridToken[gLen] = '\0';
 
-        char normGrid[7] = {0};
+        char normGrid[MAX_TARGET_GRID_LEN] = {0};
         const char *lblStart = p + gLen;
-        if (!TargetPresetManager::normalizeGrid(gridToken, normGrid)) {
+        if (!TargetPresetManager::normalizeGrid(gridToken, normGrid, sizeof(normGrid))) {
             bool parsedPhonetic = false;
             const char *scan = p;
             std::string prefix;
-            for (int w = 0; w < 6 && *scan; ++w) {
+            for (int w = 0; w < 12 && *scan; ++w) {
                 while (*scan == ' ' || *scan == '\t') scan++;
                 if (*scan == '\0') break;
                 const char *wStart = scan;
@@ -77,17 +77,18 @@ void SerialCli::handleTargetCommand(const char *arg, unsigned long nowMs) {
                 prefix.append(wStart, static_cast<size_t>(scan - wStart));
 
                 std::string voiceNorm = VoiceQsoParser::normalizeVoiceInput(prefix);
-                if (voiceNorm.size() == 6 && TargetPresetManager::normalizeGrid(voiceNorm.c_str(), normGrid)) {
+                char candidate[MAX_TARGET_GRID_LEN] = {0};
+                if (TargetPresetManager::normalizeGrid(voiceNorm.c_str(), candidate, sizeof(candidate))) {
+                    std::snprintf(normGrid, sizeof(normGrid), "%s", candidate);
                     lblStart = scan;
                     parsedPhonetic = true;
-                    break;
                 }
-                if (voiceNorm.size() > 6) {
+                if (voiceNorm.size() >= MAX_TARGET_GRID_LEN - 1) {
                     break;
                 }
             }
             if (!parsedPhonetic) {
-                printFormat("[TARGET ERROR] Invalid 6-char Maidenhead grid: '%s'\r\n", gridToken);
+                printFormat("[TARGET ERROR] Invalid Maidenhead grid (6-12 even chars): '%s'\r\n", gridToken);
                 return;
             }
         }
@@ -141,9 +142,9 @@ void SerialCli::handleTargetCommand(const char *arg, unsigned long nowMs) {
         labelBuf[lLen] = '\0';
 
         CliNavContext nctx = getNavContext();
-        char normGrid[7];
-        if (!TargetPresetManager::normalizeGrid(nctx.targetGrid, normGrid)) {
-            println("[TARGET ERROR] No valid 6-char active target grid to save.");
+        char normGrid[MAX_TARGET_GRID_LEN];
+        if (!TargetPresetManager::normalizeGrid(nctx.targetGrid, normGrid, sizeof(normGrid))) {
+            println("[TARGET ERROR] No valid active target grid (6-12 even chars) to save.");
             return;
         }
 
@@ -186,7 +187,7 @@ void SerialCli::handleTargetCommand(const char *arg, unsigned long nowMs) {
                 return;
             }
             const TargetPreset *existing = targetPresetManager_->getPresetByAddedOrder(static_cast<size_t>(index1Based - 1));
-            char deletedGrid[7] = {0};
+            char deletedGrid[MAX_TARGET_GRID_LEN] = {0};
             if (existing) {
                 std::snprintf(deletedGrid, sizeof(deletedGrid), "%s", existing->grid);
             }
@@ -197,10 +198,10 @@ void SerialCli::handleTargetCommand(const char *arg, unsigned long nowMs) {
         }
 
         std::string parsedGrid;
-        char normGrid[7] = {0};
-        if (TargetPresetManager::normalizeGrid(p, normGrid) ||
+        char normGrid[MAX_TARGET_GRID_LEN] = {0};
+        if (TargetPresetManager::normalizeGrid(p, normGrid, sizeof(normGrid)) ||
             (VoiceQsoParser::parseGrid(p, parsedGrid) &&
-             TargetPresetManager::normalizeGrid(parsedGrid.c_str(), normGrid))) {
+             TargetPresetManager::normalizeGrid(parsedGrid.c_str(), normGrid, sizeof(normGrid)))) {
             int idx = targetPresetManager_->findAddedIndexByGrid(normGrid);
             if (idx < 0) {
                 printFormat("[TARGET ERROR] Preset '%s' not found.\r\n", normGrid);
@@ -337,7 +338,7 @@ void SerialCli::handleTargetCommand(const char *arg, unsigned long nowMs) {
             printFormat("[TARGET ERROR] Preset #%d not found.\r\n", index1Based);
             return;
         }
-        char selectedGrid[7] = {0};
+        char selectedGrid[MAX_TARGET_GRID_LEN] = {0};
         char selectedLabel[sizeof(preset->label)] = {0};
         std::snprintf(selectedGrid, sizeof(selectedGrid), "%s", preset->grid);
         std::snprintf(selectedLabel, sizeof(selectedLabel), "%s", preset->label);

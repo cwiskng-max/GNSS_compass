@@ -284,20 +284,21 @@ QSO entries are stored in the ESP32-S3 non-volatile storage (NVS) using `Prefere
 ```cpp
 #pragma pack(push, 1)
 struct QsoEntry {
-    uint32_t timestamp;        // GPS UTC epoch timestamp (seconds)
-    char     callsign[12];     // Target callsign (e.g. "K6MG/R\0")
-    char     band[8];          // Band identifier (e.g. "10 GHz\0")
-    uint32_t freq_khz;         // Frequency in kHz (e.g. 10368100), 0 if band-only
-    char     my_grid[9];       // Operator Maidenhead grid at QSO time (e.g. "CM87wa\0")
-    char     his_grid[9];      // Target Maidenhead grid at QSO time (e.g. "CM88qk\0")
-    float    distance_km;      // Geodesic path distance in km
-    float    bearing_deg;      // Geodesic true bearing in degrees
+    uint32_t timestamp;                    // GPS UTC epoch timestamp (seconds)
+    char     callsign[12];                 // Target callsign (e.g. "K6MG/R\0")
+    char     band[8];                      // Band identifier (e.g. "10 GHz\0")
+    uint32_t freq_khz;                     // Frequency in kHz (e.g. 10368100), 0 if band-only
+    char     my_grid[MAX_TARGET_GRID_LEN]; // Operator Maidenhead grid at QSO time (up to 12 chars)
+    char     his_grid[MAX_TARGET_GRID_LEN];// Target Maidenhead grid at QSO time (up to 12 chars)
+    float    distance_km;                  // Geodesic path distance in km
+    float    bearing_deg;                  // Geodesic true bearing in degrees
 };
 #pragma pack(pop)
 ```
 
-* **Size per Entry:** Exactly **54 bytes**.
-* **Capacity:** Default 200 QSOs (configurable up to 1000, ~54 KB in NVS flash).
+* **Size per Entry:** **62 bytes** (`70 bytes` in NVS with `NvsQsoRecord` header + CRC16).
+* **Capacity:** Default 200 QSOs (configurable up to 1000, ~70 KB in NVS flash).
+* **Export Grid Precision:** Cabrillo truncates both grids to `6` characters for ARRL contest compliance; ADIF 3.1.4 splits `10`- or `12`-character grids into 8-char `<MY_GRIDSQUARE>`/`<GRIDSQUARE>` + `<MY_GRIDSQUARE_EXT>`/`<GRIDSQUARE_EXT>`; CSV and `log list` emit all stored characters.
 * **NVS Endurance:** Over 100,000 write cycles; negligible wear in field use.
 
 ---

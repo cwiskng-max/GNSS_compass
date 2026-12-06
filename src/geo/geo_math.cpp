@@ -1,5 +1,6 @@
 #include "geo_math.h"
 #include "maidenhead.h"
+#include <cstdio>
 #include <cstring>
 #include <cctype>
 
@@ -72,9 +73,15 @@ double calculateArrlContestDistance(const char *gridA, const char *gridB) {
     if (match) {
         return 1.0;
     }
+    // ARRL contest distance always uses 6-character subsquare centers
+    char a6[7];
+    char b6[7];
+    std::snprintf(a6, sizeof(a6), "%.6s", gridA);
+    std::snprintf(b6, sizeof(b6), "%.6s", gridB);
+
     double lat1 = 0.0, lon1 = 0.0, lat2 = 0.0, lon2 = 0.0;
-    gridToGeoPoint(gridA, &lat1, &lon1);
-    gridToGeoPoint(gridB, &lat2, &lon2);
+    gridToGeoPoint(a6, &lat1, &lon1);
+    gridToGeoPoint(b6, &lat2, &lon2);
 
     const double R = 6371.0; // Mean Earth radius in km (ARRL contest standard)
     double dLat = toRad(lat2 - lat1);

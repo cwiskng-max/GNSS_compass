@@ -19,6 +19,15 @@ const KnownSummit REGIONAL_SUMMITS[] = {
     {"DM13dr", "SADDLEBK"}
 };
 
+#pragma pack(push, 1)
+struct LegacyTargetPreset {
+    char     grid[7];
+    char     label[MAX_TARGET_LABEL_LEN];
+    uint16_t useCount;
+    uint32_t lastUsedTime;
+};
+#pragma pack(pop)
+
 } // namespace
 
 TargetPresetManager::TargetPresetManager()
@@ -36,44 +45,65 @@ size_t TargetPresetManager::clampMaxTargets(size_t val) {
     return val;
 }
 
-bool TargetPresetManager::isValidGrid6(const char *grid) {
-    if (!grid || std::strlen(grid) != 6) {
+bool TargetPresetManager::isValidGrid(const char *grid) {
+    if (!grid) return false;
+    size_t len = std::strlen(grid);
+    if (len < 6 || len >= MAX_TARGET_GRID_LEN || (len % 2 != 0)) {
         return false;
     }
 
-    char f0 = static_cast<char>(std::toupper(static_cast<unsigned char>(grid[0])));
-    char f1 = static_cast<char>(std::toupper(static_cast<unsigned char>(grid[1])));
-    char d2 = grid[2];
-    char d3 = grid[3];
-    char s4 = static_cast<char>(std::toupper(static_cast<unsigned char>(grid[4])));
-    char s5 = static_cast<char>(std::toupper(static_cast<unsigned char>(grid[5])));
-
-    if (f0 < 'A' || f0 > 'R') return false;
-    if (f1 < 'A' || f1 > 'R') return false;
-    if (d2 < '0' || d2 > '9') return false;
-    if (d3 < '0' || d3 > '9') return false;
-    if (s4 < 'A' || s4 > 'X') return false;
-    if (s5 < 'A' || s5 > 'X') return false;
+    size_t pairs = len / 2;
+    for (size_t p = 0; p < pairs; ++p) {
+        unsigned char c0 = static_cast<unsigned char>(grid[p * 2]);
+        unsigned char c1 = static_cast<unsigned char>(grid[p * 2 + 1]);
+        if (p == 0) {
+            char f0 = static_cast<char>(std::toupper(c0));
+            char f1 = static_cast<char>(std::toupper(c1));
+            if (f0 < 'A' || f0 > 'R' || f1 < 'A' || f1 > 'R') return false;
+        } else if (p % 2 == 1) {
+            if (c0 < '0' || c0 > '9' || c1 < '0' || c1 > '9') return false;
+        } else {
+            char s0 = static_cast<char>(std::toupper(c0));
+            char s1 = static_cast<char>(std::toupper(c1));
+            if (s0 < 'A' || s0 > 'X' || s1 < 'A' || s1 > 'X') return false;
+        }
+    }
     return true;
 }
 
-bool TargetPresetManager::normalizeGrid(const char *in, char out[7]) {
-    if (!out || !isValidGrid6(in)) {
+bool TargetPresetManager::isValidGrid6(const char *grid) {
+    return grid && std::strlen(grid) == 6 && isValidGrid(grid);
+}
+
+bool TargetPresetManager::normalizeGrid(const char *in, char *out, size_t outSize) {
+    if (!out || !isValidGrid(in)) {
         return false;
     }
-    out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(in[0])));
-    out[1] = static_cast<char>(std::toupper(static_cast<unsigned char>(in[1])));
-    out[2] = in[2];
-    out[3] = in[3];
-    out[4] = static_cast<char>(std::tolower(static_cast<unsigned char>(in[4])));
-    out[5] = static_cast<char>(std::tolower(static_cast<unsigned char>(in[5])));
-    out[6] = '\0';
+    size_t len = std::strlen(in);
+    if (outSize <= len) {
+        return false;
+    }
+    for (size_t p = 0; p < len / 2; ++p) {
+        unsigned char c0 = static_cast<unsigned char>(in[p * 2]);
+        unsigned char c1 = static_cast<unsigned char>(in[p * 2 + 1]);
+        if (p == 0) {
+            out[0] = static_cast<char>(std::toupper(c0));
+            out[1] = static_cast<char>(std::toupper(c1));
+        } else if (p % 2 == 1) {
+            out[p * 2] = static_cast<char>(c0);
+            out[p * 2 + 1] = static_cast<char>(c1);
+        } else {
+            out[p * 2] = static_cast<char>(std::tolower(c0));
+            out[p * 2 + 1] = static_cast<char>(std::tolower(c1));
+        }
+    }
+    out[len] = '\0';
     return true;
 }
 
 const char* TargetPresetManager::lookupRegionalSummit(const char *grid) {
-    char norm[7];
-    if (!normalizeGrid(grid, norm)) {
+    char norm[MAX_TARGET_GRID_LEN];
+    if (!normalizeGrid(grid, norm, sizeof(norm))) {
         return nullptr;
     }
     for (size_t i = 0; i < sizeof(REGIONAL_SUMMITS) / sizeof(REGIONAL_SUMMITS[0]); ++i) {
@@ -85,8 +115,8 @@ const char* TargetPresetManager::lookupRegionalSummit(const char *grid) {
 }
 
 int TargetPresetManager::findIndexByGrid(const char *grid) const {
-    char norm[7];
-    if (!normalizeGrid(grid, norm)) {
+    char norm[MAX_TARGET_GRID_LEN];
+    if (!normalizeGrid(grid, norm, sizeof(norm))) {
         return -1;
     }
     for (size_t i = 0; i < presets_.size(); ++i) {
@@ -168,8 +198,8 @@ void TargetPresetManager::sortPresets() {
 }
 
 bool TargetPresetManager::addOrUpdatePreset(const char *grid, const char *label, uint32_t nowSec) {
-    char norm[7];
-    if (!normalizeGrid(grid, norm)) {
+    char norm[MAX_TARGET_GRID_LEN];
+    if (!normalizeGrid(grid, norm, sizeof(norm))) {
         return false;
     }
 
@@ -387,31 +417,49 @@ void TargetPresetManager::setMaxTargets(size_t maxTargets, bool persist) {
 void TargetPresetManager::loadFromNvs() {
     uint16_t storedMax = cfgStore_.getUShort(TARGET_CFG_KEY_MAX_TARGETS, DEFAULT_MAX_TARGET_PRESETS);
     maxTargets_ = clampMaxTargets(storedMax);
-    listStore_.load(presets_, maxTargets_);
 
-    bool hadCorrupt = false;
-    std::vector<TargetPreset> clean;
-    clean.reserve(presets_.size());
-    for (size_t i = 0; i < presets_.size(); ++i) {
-        TargetPreset p = presets_[i];
+    uint16_t rawCount = static_cast<uint16_t>(listStore_.getCount());
+    size_t count = (rawCount > maxTargets_) ? maxTargets_ : rawCount;
+
+    presets_.clear();
+    presets_.reserve(count);
+    bool needsSave = false;
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t rawBuf[sizeof(TargetPreset)];
+        size_t bytesRead = 0;
+        if (!listStore_.getRawSlot(i, rawBuf, sizeof(rawBuf), bytesRead)) {
+            break;
+        }
+        TargetPreset p;
+        if (bytesRead == sizeof(TargetPreset)) {
+            std::memcpy(&p, rawBuf, sizeof(TargetPreset));
+        } else if (bytesRead == sizeof(LegacyTargetPreset)) {
+            LegacyTargetPreset legacy;
+            std::memcpy(&legacy, rawBuf, sizeof(LegacyTargetPreset));
+            legacy.grid[sizeof(legacy.grid) - 1] = '\0';
+            legacy.label[sizeof(legacy.label) - 1] = '\0';
+            p = TargetPreset(legacy.grid, legacy.label, legacy.useCount, legacy.lastUsedTime);
+            needsSave = true;
+        } else {
+            break;
+        }
         p.grid[sizeof(p.grid) - 1] = '\0';
         p.label[sizeof(p.label) - 1] = '\0';
-        char norm[7];
-        if (!normalizeGrid(p.grid, norm)) {
-            hadCorrupt = true;
+        char norm[MAX_TARGET_GRID_LEN];
+        if (!normalizeGrid(p.grid, norm, sizeof(norm))) {
+            needsSave = true;
             continue;
         }
         p.setGrid(norm);
-        clean.push_back(p);
+        presets_.push_back(p);
     }
-    presets_.swap(clean);
 
     nvsSlots_.resize(presets_.size());
     for (size_t i = 0; i < presets_.size(); ++i) {
         nvsSlots_[i] = i;
     }
     sortPresets();
-    if (hadCorrupt) {
+    if (needsSave) {
         saveToNvs();
     }
 }

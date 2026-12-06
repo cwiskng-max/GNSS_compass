@@ -298,10 +298,15 @@ void QsoLogManager::loadFromNvs() {
         qsos_.push_back(rec.entry);
       }
     } else if (bytesRead == sizeof(QsoEntry)) {
-      // Legacy unversioned record fallback
-      QsoEntry q;
-      std::memcpy(&q, rawBuf, sizeof(QsoEntry));
-      qsos_.push_back(q);
+      // Skip older versioned NvsQsoRecord blobs whose size happens to match sizeof(QsoEntry)
+      uint32_t maybeMagic = 0;
+      std::memcpy(&maybeMagic, rawBuf, sizeof(maybeMagic));
+      if (maybeMagic != kNvsQsoMagic) {
+        // Legacy unversioned record fallback
+        QsoEntry q;
+        std::memcpy(&q, rawBuf, sizeof(QsoEntry));
+        qsos_.push_back(q);
+      }
     }
   }
 }
@@ -384,7 +389,7 @@ std::string QsoLogManager::formatCabrilloRow(const QsoEntry &qso,
 
   // Cabrillo 3.0 specification for ARRL 10 GHz and VHF/Microwave contests
   // requires 6-character Maidenhead locator exchanges (e.g. CM87wa).
-  // Truncate 8-digit locators to 6 digits for contest log robot compliance.
+  // Truncate 8- to 12-digit locators to 6 digits for contest log robot compliance.
   char myGrid6[7] = {0};
   snprintf(myGrid6, sizeof(myGrid6), "%.6s", qso.my_grid);
   char hisGrid6[7] = {0};
@@ -423,6 +428,24 @@ std::string QsoLogManager::formatAdifHeader(const std::string &programId) {
   return out;
 }
 
+namespace {
+void appendAdifGrid(std::string &out, const char *fieldName,
+                    const char *extFieldName, const char *grid) {
+  if (!grid || grid[0] == '\0') return;
+  size_t len = std::strlen(grid);
+  size_t mainLen = (len > 8) ? 8 : len;
+  char rec[64];
+  snprintf(rec, sizeof(rec), "<%s:%zu>%.*s ", fieldName, mainLen,
+           static_cast<int>(mainLen), grid);
+  out += rec;
+  if (len > 8) {
+    size_t extLen = len - 8;
+    snprintf(rec, sizeof(rec), "<%s:%zu>%s ", extFieldName, extLen, grid + 8);
+    out += rec;
+  }
+}
+} // namespace
+
 std::string QsoLogManager::formatAdifRow(const QsoEntry &qso) {
   int y, m, d, hh, mm, ss;
   epochToDateTime(qso.timestamp, y, m, d, hh, mm, ss);
@@ -455,16 +478,8 @@ std::string QsoLogManager::formatAdifRow(const QsoEntry &qso) {
     r += rec;
   }
   r += "<MODE:3>SSB ";
-  if (qso.my_grid[0] != '\0') {
-    snprintf(rec, sizeof(rec), "<MY_GRIDSQUARE:%zu>%s ",
-             std::strlen(qso.my_grid), qso.my_grid);
-    r += rec;
-  }
-  if (qso.his_grid[0] != '\0') {
-    snprintf(rec, sizeof(rec), "<GRIDSQUARE:%zu>%s ", std::strlen(qso.his_grid),
-             qso.his_grid);
-    r += rec;
-  }
+  appendAdifGrid(r, "MY_GRIDSQUARE", "MY_GRIDSQUARE_EXT", qso.my_grid);
+  appendAdifGrid(r, "GRIDSQUARE", "GRIDSQUARE_EXT", qso.his_grid);
   snprintf(rec, sizeof(rec), "<DISTANCE:%zu>%s ", std::strlen(distBuf),
            distBuf);
   r += rec;
@@ -571,11 +586,11 @@ std::string QsoLogManager::formatStats() const {
 std::string QsoLogManager::formatListHeader() {
   std::string out;
   out += "====================================================================="
-         "===============================\r\n";
+         "=================================================\r\n";
   out += " #  | Date & Time UTC     | Callsign     | Band    | Frequency      "
-         "| My Grid  | His Grid | Dist(km) | Bearing\r\n";
+         "| My Grid      | His Grid     | Dist(km) | Bearing\r\n";
   out += "====================================================================="
-         "===============================\r\n";
+         "=================================================\r\n";
   return out;
 }
 
@@ -588,13 +603,13 @@ std::string QsoLogManager::formatListRow(size_t index1Based,
   if (qso.freq_khz > 0) {
     snprintf(freqStr, sizeof(freqStr), "%10.3f MHz", qso.freq_khz / 1000.0);
   } else {
-    snprintf(freqStr, sizeof(freqStr), "          ---  ");
+    snprintf(freqStr, sizeof(freqStr), "      ---     ");
   }
 
   char line[256];
   snprintf(line, sizeof(line),
-           "%3zu | %04d-%02d-%02d %02d:%02d:%02d | %-12s | %-7s | %s | %-8s | "
-           "%-8s | %8.1f | %7.1f\r\n",
+           "%3zu | %04d-%02d-%02d %02d:%02d:%02d | %-12s | %-7s | %s | %-12s | "
+           "%-12s | %8.1f | %7.1f\r\n",
            index1Based, y, m, d, hh, mm, ss, qso.callsign, qso.band, freqStr,
            qso.my_grid, qso.his_grid, qso.distance_km, qso.bearing_deg);
   return std::string(line);
@@ -602,7 +617,7 @@ std::string QsoLogManager::formatListRow(size_t index1Based,
 
 std::string QsoLogManager::formatListFooter() {
   return "====================================================================="
-         "===============================\r\n";
+         "=================================================\r\n";
 }
 
 std::string QsoLogManager::formatList() const {

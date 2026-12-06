@@ -144,7 +144,9 @@ void AppController::startRoverMode(unsigned long nowMs) {
     snprintf(originGrid_, sizeof(originGrid_), "%s", myGrid_);
     targetPosition_ = originPoint_;
 
-    gridEditor_.setGrid(myGrid_);
+    char originDisp[7];
+    std::snprintf(originDisp, sizeof(originDisp), "%.6s", myGrid_);
+    gridEditor_.setGrid(originDisp);
     gridEditor_.setEditing(false); // Disarm edit mode on rover snapshot to protect origin & bezel
 
     operationalMode_ = OperationalMode::Rover;
@@ -213,7 +215,9 @@ void AppController::discardLastStopAndRearm(unsigned long nowMs) {
         snprintf(originGrid_, sizeof(originGrid_), "%s", myGrid_);
     }
     targetPosition_ = originPoint_;
-    gridEditor_.setGrid(originGrid_);
+    char originDisp[7];
+    std::snprintf(originDisp, sizeof(originDisp), "%.6s", originGrid_);
+    gridEditor_.setGrid(originDisp);
 
     // 3. Auto-close dialog and auto-rearm Rover Mode
     setUiMode(UiMode::Normal);
@@ -312,7 +316,7 @@ void AppController::loadSelectedTargetPreset(unsigned long nowMs) {
     const TargetPreset *preset = targetPresetManagerRef_->getPreset(selectedIdx);
     if (!preset) return;
 
-    char loadedGrid[7];
+    char loadedGrid[MAX_TARGET_GRID_LEN];
     std::strncpy(loadedGrid, preset->grid, sizeof(loadedGrid) - 1);
     loadedGrid[sizeof(loadedGrid) - 1] = '\0';
 
@@ -551,6 +555,9 @@ void AppController::begin() {
             nctx.originLon = self->originPoint_.longitude;
             std::snprintf(nctx.originGrid, sizeof(nctx.originGrid), "%s", self->originGrid_);
             std::snprintf(nctx.currentGrid, sizeof(nctx.currentGrid), "%s", self->myGrid_);
+            if (self->hasLocation_) {
+                geoPointToGrid(self->currentPosition_, nctx.currentLogGrid, 10);
+            }
             std::snprintf(nctx.targetGrid, sizeof(nctx.targetGrid), "%s", self->gridEditor_.getGrid());
             nctx.roverState = self->lastRoverState_;
             nctx.lastValidDisplacementKm = self->lastValidDisplacementKm_;
@@ -626,12 +633,14 @@ void AppController::begin() {
         auto *self = static_cast<AppController*>(ctx);
         if (!self) return;
         GeoPoint originPoint = self->currentPosition_;
+        char originDisp[7];
         if (orig_grid && strlen(orig_grid) >= 4) {
             gridToGeoPoint(orig_grid, originPoint);
-            self->gridEditor_.setGrid(orig_grid);
+            std::snprintf(originDisp, sizeof(originDisp), "%.6s", orig_grid);
         } else {
-            self->gridEditor_.setGrid(self->myGrid_);
+            std::snprintf(originDisp, sizeof(originDisp), "%.6s", self->myGrid_);
         }
+        self->gridEditor_.setGrid(originDisp);
         self->originPoint_ = originPoint;
         snprintf(self->originGrid_, sizeof(self->originGrid_), "%s", self->gridEditor_.getGrid());
         self->gridEditor_.setEditing(false); // Disarm edit mode on rover snapshot to protect origin & bezel

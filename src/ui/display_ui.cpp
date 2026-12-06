@@ -71,6 +71,24 @@ void DisplayUi::formatTargetLabel(const char *label, bool isEditing, bool isRove
     outBuf[maxCopy] = '\0';
 }
 
+void DisplayUi::formatTargetSubtitle(const char *grid, const char *label, bool isEditing, bool isRoverMode,
+                                     char *outBuf, size_t bufSize, bool *outIsAutoGrid) {
+    if (outIsAutoGrid) *outIsAutoGrid = false;
+    if (!outBuf || bufSize == 0) return;
+    outBuf[0] = '\0';
+    if (isEditing || isRoverMode) {
+        return;
+    }
+    if (label && label[0] != '\0') {
+        formatTargetLabel(label, false, false, outBuf, bufSize);
+        return;
+    }
+    if (grid && std::strlen(grid) > 6) {
+        std::snprintf(outBuf, bufSize, "%s", grid);
+        if (outIsAutoGrid) *outIsAutoGrid = true;
+    }
+}
+
 #if defined(ARDUINO)
 DisplayUi::DisplayUi() {}
 
@@ -123,6 +141,7 @@ void DisplayUi::renderTargetGrid(const char *grid, uint8_t cursorCol, bool isEdi
     if (!gfx_ || !grid) return;
 
     gfx_->setTextSize(REMSIZE);
+    size_t gridLen = std::strlen(grid);
     for (int i = 0; i < 6; i++) {
         if (isEditing && i == cursorCol) {
             gfx_->setTextColor(RICH_YELLOW, BLACK);
@@ -130,7 +149,8 @@ void DisplayUi::renderTargetGrid(const char *grid, uint8_t cursorCol, bool isEdi
             gfx_->setTextColor(WHITE, BLACK);
         }
         gfx_->setCursor(REMSTARTX + i * CHAR_W(REMSIZE), REMSTARTY);
-        gfx_->print(grid[i]);
+        char ch = (static_cast<size_t>(i) < gridLen) ? grid[i] : ' ';
+        gfx_->print(ch);
     }
 
     // Clear the caret / subtitle row so neither stale '^' nor stale label remains
@@ -143,14 +163,15 @@ void DisplayUi::renderTargetGrid(const char *grid, uint8_t cursorCol, bool isEdi
         gfx_->print("^");
     } else {
         char lblBuf[MAX_TARGET_LABEL_LEN];
-        formatTargetLabel(label, false, false, lblBuf, sizeof(lblBuf));
+        bool isAutoGrid = false;
+        formatTargetSubtitle(grid, label, false, false, lblBuf, sizeof(lblBuf), &isAutoGrid);
         if (lblBuf[0] != '\0') {
             int lw = static_cast<int>(std::strlen(lblBuf)) * CHAR_W(3);
             int rowW = REMSTOPX - REMSTARTX;
             int lx = REMSTARTX + (rowW - lw) / 2;
             int ly = REM_LABEL_Y + 12;
             gfx_->setTextSize(3);
-            gfx_->setTextColor(CYAN, BLACK);
+            gfx_->setTextColor(isAutoGrid ? DIM_GRAY_TEXT : CYAN, BLACK);
             gfx_->setCursor(lx, ly);
             gfx_->print(lblBuf);
         }

@@ -4312,7 +4312,7 @@ void test_qso_entry_and_log_manager() {
     TEST("QsoEntry struct packing, QsoLogManager ring buffer, delete-by-index, and NVS");
 
     // Struct packing validation
-    ASSERT_TRUE(sizeof(QsoEntry) == 54);
+    ASSERT_TRUE(sizeof(QsoEntry) == 62);
 
     QsoEntry q1(1789853640, "K6MG/R", "10 GHz", 10368100, "CM87wa", "CM88qk", 118.2f, 342.3f);
     ASSERT_TRUE(q1.timestamp == 1789853640);
@@ -4493,6 +4493,49 @@ void test_qso_export_formatters() {
     // List table displays full 8-digit grid
     std::string list8 = mgr.formatList();
     ASSERT_TRUE(list8.find("CM87wa92") != std::string::npos);
+
+    // 7. Test 10- and 12-digit precision Maidenhead grids
+    QsoEntry q10(1789853880, "K6MG", "10 GHz", 10368100, "CM97ak23jf", "CM97bl59ln", 12.2f, 51.8f);
+    QsoEntry q12(1789853940, "W6OP", "24 GHz", 24192100, "CM97ak23jf47", "CM97bl59ln89", 12.2f, 51.8f);
+    mgr.appendQso(q10);
+    mgr.appendQso(q12);
+
+    // Cabrillo stays strictly 6-char for ARRL contest rules
+    std::string cab10 = mgr.formatCabrillo("W6YX");
+    ASSERT_TRUE(cab10.find("CM97ak K6MG       CM97bl") != std::string::npos);
+    ASSERT_TRUE(cab10.find("CM97ak23") == std::string::npos);
+    ASSERT_TRUE(cab10.find("CM97bl59") == std::string::npos);
+
+    // ADIF 3.1.4 splits >8 chars into MY_GRIDSQUARE_EXT and GRIDSQUARE_EXT
+    std::string adif10 = mgr.formatAdif();
+    ASSERT_TRUE(adif10.find("<MY_GRIDSQUARE:8>CM97ak23 <MY_GRIDSQUARE_EXT:2>jf") != std::string::npos);
+    ASSERT_TRUE(adif10.find("<GRIDSQUARE:8>CM97bl59 <GRIDSQUARE_EXT:2>ln") != std::string::npos);
+    ASSERT_TRUE(adif10.find("<MY_GRIDSQUARE:8>CM97ak23 <MY_GRIDSQUARE_EXT:4>jf47") != std::string::npos);
+    ASSERT_TRUE(adif10.find("<GRIDSQUARE:8>CM97bl59 <GRIDSQUARE_EXT:4>ln89") != std::string::npos);
+
+    // CSV and list preserve all 10 and 12 characters
+    std::string csv10 = mgr.formatCsv();
+    ASSERT_TRUE(csv10.find("CM97ak23jf,CM97bl59ln") != std::string::npos);
+    ASSERT_TRUE(csv10.find("CM97ak23jf47,CM97bl59ln89") != std::string::npos);
+    std::string list10 = mgr.formatList();
+    ASSERT_TRUE(list10.find("CM97ak23jf") != std::string::npos);
+    ASSERT_TRUE(list10.find("CM97bl59ln89") != std::string::npos);
+
+    // Verify exact pipe-column alignment between header, band-only row, and frequency row
+    QsoEntry qNoFreq(1789853890, "AF9S", "10 GHz", 0, "CM97AK23LM", "CM97bl59jw", 12.2f, 51.3f);
+    std::string hdr = QsoLogManager::formatListHeader();
+    size_t hLineStart = hdr.find('\n') + 1;
+    size_t hLineEnd = hdr.find('\r', hLineStart);
+    std::string hCols = hdr.substr(hLineStart, hLineEnd - hLineStart);
+    std::string rNoFreq = QsoLogManager::formatListRow(1, qNoFreq);
+    std::string rWithFreq = QsoLogManager::formatListRow(2, q10);
+    ASSERT_TRUE(hLineStart - 2 == hCols.size()); // "====" border matches header width
+    for (size_t pos = 0; pos < hCols.size(); ++pos) {
+        if (hCols[pos] == '|') {
+            ASSERT_TRUE(rNoFreq[pos] == '|');
+            ASSERT_TRUE(rWithFreq[pos] == '|');
+        }
+    }
 
     PASS();
 }
@@ -5402,10 +5445,10 @@ void test_target_preset_validation_and_summits() {
     ASSERT_TRUE(!TargetPresetManager::isValidGrid6("CM87yz"));
     ASSERT_TRUE(!TargetPresetManager::isValidGrid6("CMabvu"));
 
-    char norm[7] = {0};
-    ASSERT_TRUE(TargetPresetManager::normalizeGrid("cm87VU", norm));
+    char norm[MAX_TARGET_GRID_LEN] = {0};
+    ASSERT_TRUE(TargetPresetManager::normalizeGrid("cm87VU", norm, sizeof(norm)));
     ASSERT_STR_EQ(norm, "CM87vu");
-    ASSERT_TRUE(!TargetPresetManager::normalizeGrid("ZA00AA", norm));
+    ASSERT_TRUE(!TargetPresetManager::normalizeGrid("ZA00AA", norm, sizeof(norm)));
 
     ASSERT_STR_EQ(TargetPresetManager::lookupRegionalSummit("cm87VU"), "DIABLO");
     ASSERT_STR_EQ(TargetPresetManager::lookupRegionalSummit("CM97be"), "UMUNHUM");
@@ -5669,7 +5712,7 @@ void test_serial_cli_target_presets_usb_and_ble() {
     ASSERT_TRUE(usbOut.find("[TARGET ERROR]") != std::string::npos);
     usbOut.clear();
     cli.executeCommand("target add BADGRID TEST", 4200, CLI_SOURCE_USB);
-    ASSERT_TRUE(usbOut.find("[TARGET ERROR] Invalid 6-char Maidenhead grid") != std::string::npos);
+    ASSERT_TRUE(usbOut.find("[TARGET ERROR] Invalid Maidenhead grid") != std::string::npos);
 
     // 6. USB: target <grid> (plain & NATO phonetics) still sets active target directly
     usbOut.clear();
@@ -5923,9 +5966,37 @@ void test_display_ui_row2_label_behavior() {
     DisplayUi::formatTargetLabel("", false, false, buf, sizeof(buf));
     ASSERT_STR_EQ(buf, "");
 
+    // Variable-length subtitle fallback: >6 chars with no matched label shows full grid
+    bool isAuto = false;
+    DisplayUi::formatTargetSubtitle("CM97bl", nullptr, false, false, buf, sizeof(buf), &isAuto);
+    ASSERT_STR_EQ(buf, "");
+    ASSERT_TRUE(!isAuto);
+
+    DisplayUi::formatTargetSubtitle("CM97bl59ln", nullptr, false, false, buf, sizeof(buf), &isAuto);
+    ASSERT_STR_EQ(buf, "CM97bl59ln");
+    ASSERT_TRUE(isAuto);
+
+    DisplayUi::formatTargetSubtitle("CM97bl59ln47", "", false, false, buf, sizeof(buf), &isAuto);
+    ASSERT_STR_EQ(buf, "CM97bl59ln47");
+    ASSERT_TRUE(isAuto);
+
+    // Exact label match takes precedence over auto-grid fallback
+    DisplayUi::formatTargetSubtitle("CM97bl59ln", "Allison", false, false, buf, sizeof(buf), &isAuto);
+    ASSERT_STR_EQ(buf, "Allison");
+    ASSERT_TRUE(!isAuto);
+
+    // Editing or Rover Mode suppresses auto-grid fallback too
+    DisplayUi::formatTargetSubtitle("CM97bl59ln", nullptr, true, false, buf, sizeof(buf), &isAuto);
+    ASSERT_STR_EQ(buf, "");
+    ASSERT_TRUE(!isAuto);
+    DisplayUi::formatTargetSubtitle("CM97bl59ln", nullptr, false, true, buf, sizeof(buf), &isAuto);
+    ASSERT_STR_EQ(buf, "");
+    ASSERT_TRUE(!isAuto);
+
     // Host renderTargetGrid / MainScreenState smoke check
     DisplayUi ui;
     ui.renderTargetGrid("CM87vu", 0, false, "DIABLO");
+    ui.renderTargetGrid("CM97bl59ln", 0, false, nullptr);
     ui.renderTargetGrid("CM87vu", 2, true, "DIABLO");
     MainScreenState st;
     st.myGrid = "CM87wa";
@@ -6520,9 +6591,14 @@ void test_migrated_nvs_stores() {
     QsoLogManager::resetHostStorage();
     QsoEntry legacyQso(3000, "N6LEGACY", "10 GHz", 10368100, "CM87wa", "CM88qk", 50.0f, 180.0f);
     QsoLogManager::seedHostRawSlot(0, &legacyQso, sizeof(QsoEntry), 2, 0);
-    uint8_t corruptBuf[62]; // sizeof(NvsQsoRecord) with bad magic/CRC
+    uint8_t corruptBuf[sizeof(QsoEntry) + 8]; // sizeof(NvsQsoRecord) with bad magic/CRC
     std::memset(corruptBuf, 0xAA, sizeof(corruptBuf));
-    QsoLogManager::seedHostRawSlot(1, corruptBuf, sizeof(corruptBuf), 2, 0);
+    QsoLogManager::seedHostRawSlot(1, corruptBuf, sizeof(corruptBuf), 3, 0);
+    // Older 62-byte NvsQsoRecord (same size as new QsoEntry) with kNvsQsoMagic must NOT misparse as legacy QsoEntry
+    uint8_t oldVersionedBuf[sizeof(QsoEntry)] = {0};
+    uint32_t oldMagic = 0x51534F31u;
+    std::memcpy(oldVersionedBuf, &oldMagic, sizeof(oldMagic));
+    QsoLogManager::seedHostRawSlot(2, oldVersionedBuf, sizeof(oldVersionedBuf), 3, 0);
 
     QsoLogManager qLegacy;
     qLegacy.begin();
@@ -7235,6 +7311,178 @@ void test_heading_averaging_levels_ema_and_cli_nvs() {
     PASS();
 }
 
+void test_variable_length_target_grids_and_migration() {
+    TEST("Variable-length grids (6-12 chars), exact label match, ARRL dist, and NVS migration");
+
+    // 1. Maidenhead 10- and 12-char round-trip and bearing precision
+    double lat10 = 0.0, lon10 = 0.0;
+    ASSERT_TRUE(gridToGeoPoint("CM97bl59ln", &lat10, &lon10));
+    ASSERT_NEAR(lat10, 37.498177, 1e-5);
+    ASSERT_NEAR(lon10, -121.871007, 1e-5);
+    char rt10[11] = {0};
+    ASSERT_TRUE(geoPointToGrid(lat10, lon10, rt10, 10));
+    ASSERT_STR_EQ(rt10, "CM97BL59LN");
+
+    double lat12 = 0.0, lon12 = 0.0;
+    ASSERT_TRUE(gridToGeoPoint("CM97bl59ln47", &lat12, &lon12));
+    char rt12[13] = {0};
+    ASSERT_TRUE(geoPointToGrid(lat12, lon12, rt12, 12));
+    ASSERT_STR_EQ(rt12, "CM97BL59LN47");
+
+    // 2. ARRL contest distance stays strictly 6-char subsquare center-to-center
+    ASSERT_NEAR(calculateArrlContestDistance("CM97ak23jf", "CM97bl59ln"),
+                calculateArrlContestDistance("CM97ak", "CM97bl"), 1e-9);
+    ASSERT_NEAR(calculateArrlContestDistance("CM97ak23", "CM97ak89"), 1.0, 1e-9);
+
+    // 3. TargetPresetManager variable-length validation (6-12 even chars)
+    ASSERT_TRUE(TargetPresetManager::isValidGrid("CM97bl"));
+    ASSERT_TRUE(TargetPresetManager::isValidGrid("CM97bl59"));
+    ASSERT_TRUE(TargetPresetManager::isValidGrid("CM97bl59ln"));
+    ASSERT_TRUE(TargetPresetManager::isValidGrid("CM97bl59ln47"));
+    ASSERT_TRUE(!TargetPresetManager::isValidGrid("CM97"));
+    ASSERT_TRUE(!TargetPresetManager::isValidGrid("CM97bl5"));
+    ASSERT_TRUE(!TargetPresetManager::isValidGrid("CM97bl59l"));
+    ASSERT_TRUE(!TargetPresetManager::isValidGrid("CM97bl59ln4700"));
+
+    char normVar[MAX_TARGET_GRID_LEN] = {0};
+    ASSERT_TRUE(TargetPresetManager::normalizeGrid("cm97BL59LN", normVar, sizeof(normVar)));
+    ASSERT_STR_EQ(normVar, "CM97bl59ln");
+
+    // 4. Legacy 6-char NVS TargetPreset migration using getRawSlot
+    TargetPresetManager::resetHostStorage();
+    #pragma pack(push, 1)
+    struct LegacyPresetBlob {
+        char     grid[7];
+        char     label[MAX_TARGET_LABEL_LEN];
+        uint16_t useCount;
+        uint32_t lastUsedTime;
+    };
+    #pragma pack(pop)
+    NvsListStore<TargetPreset> rawLegacyStore(TARGET_LOG_NAMESPACE, TARGET_LOG_KEY_COUNT, 't');
+    LegacyPresetBlob l1{};
+    std::snprintf(l1.grid, sizeof(l1.grid), "%s", "CM87vu");
+    std::snprintf(l1.label, sizeof(l1.label), "%s", "DIABLO");
+    l1.useCount = 4;
+    l1.lastUsedTime = 12345;
+    LegacyPresetBlob l2{};
+    std::snprintf(l2.grid, sizeof(l2.grid), "%s", "CM97be");
+    std::snprintf(l2.label, sizeof(l2.label), "%s", "UMUNHUM");
+    l2.useCount = 1;
+    l2.lastUsedTime = 999;
+    rawLegacyStore.putHostRawSlot(0, &l1, sizeof(l1));
+    rawLegacyStore.putHostRawSlot(1, &l2, sizeof(l2));
+    rawLegacyStore.putCount(2);
+
+    TargetPresetManager migratedMgr;
+    migratedMgr.begin();
+    ASSERT_TRUE(migratedMgr.getCount() == 2);
+    ASSERT_STR_EQ(migratedMgr.getPreset(0)->grid, "CM87vu");
+    ASSERT_STR_EQ(migratedMgr.getPreset(0)->label, "DIABLO");
+    ASSERT_TRUE(migratedMgr.getPreset(0)->useCount == 4);
+    ASSERT_TRUE(migratedMgr.getPreset(0)->lastUsedTime == 12345);
+    ASSERT_STR_EQ(migratedMgr.getPreset(1)->grid, "CM97be");
+    // Reload again to verify slots were upgraded to new sizeof(TargetPreset)
+    TargetPresetManager postUpgradeMgr;
+    postUpgradeMgr.begin();
+    ASSERT_TRUE(postUpgradeMgr.getCount() == 2);
+    ASSERT_STR_EQ(postUpgradeMgr.getPreset(0)->grid, "CM87vu");
+
+    // 5. End-to-end AppController + CLI: exact label match, bearing precision, ARRL distance, 6-char UI
+    TargetPresetManager::resetHostStorage();
+    Board board;
+    DisplayUi ui;
+    InputManager input;
+    GpsManager gps;
+    Calibration cal;
+    GpsSimulator sim;
+    RoverLogManager roverLog;
+    QsoLogManager qsoLog;
+    TargetPresetManager targetMgr;
+    BleSerialManager ble;
+    SerialCli cli(gps, cal, sim, &roverLog, &ble, &qsoLog, &targetMgr);
+    AppController app(board, ui, input, gps, cal, sim, cli, &roverLog, &ble, &qsoLog, &targetMgr);
+    app.begin();
+
+    GeoPoint myPos;
+    ASSERT_TRUE(gridToGeoPoint("CM97ak23jf", myPos));
+    app.setCurrentPosition(myPos);
+
+    std::string cliOut;
+    cli.setOutputHandler([](const char *str, void *ctx) {
+        auto *out = static_cast<std::string*>(ctx);
+        if (out && str) out->append(str);
+    }, &cliOut);
+
+    // Preload 8-char and 10-char presets (including phonetic 10-char)
+    cliOut.clear();
+    cli.executeCommand("target add CM87wj26 BEACON26", 1000, CLI_SOURCE_USB);
+    ASSERT_TRUE(cliOut.find("Added #1: CM87wj26 (BEACON26)") != std::string::npos);
+
+    cliOut.clear();
+    cli.executeCommand("target add charlie mike 97 bravo lima 59 lima november Allison", 1100, CLI_SOURCE_USB);
+    ASSERT_TRUE(cliOut.find("Added #2: CM97bl59ln (Allison)") != std::string::npos);
+
+    // target list aligns '-' and '(uses:' columns across 8- and 10-char grids
+    cliOut.clear();
+    cli.executeCommand("target list", 1150, CLI_SOURCE_USB);
+    size_t row1Pos = cliOut.find("  #1:");
+    size_t row2Pos = cliOut.find("  #2:");
+    ASSERT_TRUE(row1Pos != std::string::npos && row2Pos != std::string::npos);
+    ASSERT_TRUE(cliOut.find(" - BEACON26", row1Pos) - row1Pos ==
+                cliOut.find(" - Allison", row2Pos) - row2Pos);
+
+    // Exact match rule: CM87wj != CM87wj26, and CM97be12 != CM97be (regional summit)
+    app.setTargetGrid("CM87wj", 1200);
+    ASSERT_TRUE(app.resolveTargetLabel(app.getTargetGrid()) == nullptr);
+    app.setTargetGrid("CM97be12", 1300);
+    ASSERT_TRUE(app.resolveTargetLabel(app.getTargetGrid()) == nullptr);
+
+    // Exact match displays the label and uses all 10 digits for bearing while keeping ARRL distance
+    cliOut.clear();
+    cli.executeCommand("target 2", 1400, CLI_SOURCE_USB);
+    ASSERT_TRUE(cliOut.find("Selected #2: CM97bl59ln (Allison)") != std::string::npos);
+    ASSERT_STR_EQ(app.getTargetGrid(), "CM97bl59ln");
+    ASSERT_STR_EQ(app.resolveTargetLabel(app.getTargetGrid()), "Allison");
+    ASSERT_NEAR(app.getBearing(), 51.78, 0.25);
+    ASSERT_NEAR(app.getDistance(), calculateArrlContestDistance("CM97ak", "CM97bl") * 1000.0, 1e-4);
+
+    // Modal row renders only 6 grid chars while calculating bearing from full 10-char grid
+    char rowBuf[48];
+    TargetListModal::formatPresetRow(1, *targetMgr.getPresetByAddedOrder(1), myPos, true, rowBuf, sizeof(rowBuf));
+    ASSERT_TRUE(std::strlen(rowBuf) <= 27);
+    ASSERT_TRUE(std::strncmp(rowBuf, "2. CM97bl ", 10) == 0);
+    ASSERT_TRUE(std::strstr(rowBuf, "052\xf8") != nullptr);
+
+    // Direct CLI target <10-char grid> works too; logging a QSO preserves full 10-char grids
+    QsoLogManager::resetHostStorage();
+    qsoLog.begin();
+    cli.executeCommand("target CM97bl59ln", 1500, CLI_SOURCE_USB);
+    ASSERT_STR_EQ(app.getTargetGrid(), "CM97bl59ln");
+
+    cliOut.clear();
+    cli.executeCommand("log k6mg 10", 1550, CLI_SOURCE_USB);
+    ASSERT_TRUE(cliOut.find("CM97AK23JF -> CM97bl59ln") != std::string::npos);
+    ASSERT_TRUE(qsoLog.getQsoCount() == 1);
+    ASSERT_STR_EQ(qsoLog.getQso(0)->my_grid, "CM97AK23JF");
+    ASSERT_STR_EQ(qsoLog.getQso(0)->his_grid, "CM97bl59ln");
+    ASSERT_TRUE(qsoLog.formatCabrillo("W6YX").find("CM97AK K6MG       CM97bl") != std::string::npos);
+    ASSERT_TRUE(qsoLog.formatAdif().find("<MY_GRIDSQUARE:8>CM97AK23 <MY_GRIDSQUARE_EXT:2>JF <GRIDSQUARE:8>CM97bl59 <GRIDSQUARE_EXT:2>ln") != std::string::npos);
+    ASSERT_TRUE(qsoLog.formatCsv().find("CM97AK23JF,CM97bl59ln") != std::string::npos);
+
+    // Dialing via rotary editor drops hidden extended digits
+    app.getGridEditor().selectCharacter(5, 1600);
+    app.getGridEditor().rollChar(1, 1650);
+    ASSERT_TRUE(std::strlen(app.getTargetGrid()) == 6);
+    ASSERT_STR_EQ(app.getTargetGrid(), "CM97bM");
+
+    // 6-char target gives ~59.5 deg bearing from CM97ak23jf
+    cli.executeCommand("target CM97bl", 1700, CLI_SOURCE_USB);
+    ASSERT_NEAR(app.getBearing(), 59.50, 0.25);
+
+    TargetPresetManager::resetHostStorage();
+    PASS();
+}
+
 int main() {
     std::cout << "========================================" << std::endl;
     std::cout << "  GNSS Compass Unit Test Suite" << std::endl;
@@ -7318,6 +7566,7 @@ int main() {
     test_display_brightness_cli_and_nvs();
     test_quick_settings_brightness_modal_and_long_press();
     test_heading_averaging_levels_ema_and_cli_nvs();
+    test_variable_length_target_grids_and_migration();
 
     std::cout << "========================================" << std::endl;
     std::cout << "  All " << tests_passed << " / " << tests_run << " tests PASSED successfully!" << std::endl;

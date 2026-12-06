@@ -13,7 +13,7 @@
  */
 #pragma pack(push, 1)
 struct TargetPreset {
-    char     grid[7];                      // "CM87vu" (6 chars + null)
+    char     grid[MAX_TARGET_GRID_LEN];    // "CM87vu" .. "CM97bl59ln00" (6-12 even chars + null)
     char     label[MAX_TARGET_LABEL_LEN];  // "Mt Diablo" (up to 16 chars + null, spaces allowed)
     uint16_t useCount;                     // Incremented on [ LOAD / SELECT ] for frequency sorting
     uint32_t lastUsedTime;                 // Unix timestamp or sequence counter (tie-breaker)
@@ -91,8 +91,9 @@ public:
 
     // Validation, normalization, and regional summit lookup
     static size_t clampMaxTargets(size_t val);
+    static bool isValidGrid(const char *grid);
     static bool isValidGrid6(const char *grid);
-    static bool normalizeGrid(const char *in, char out[7]);
+    static bool normalizeGrid(const char *in, char *out, size_t outSize);
     static const char* lookupRegionalSummit(const char *grid);
 
 #if !defined(ARDUINO)
